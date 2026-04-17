@@ -355,7 +355,7 @@ def test_delete_note_trashes_via_patch(monkeypatch):
     monkeypatch.setattr("zotero_mcp.client.get_zotero_client", lambda: fake)
     monkeypatch.setattr("zotero_mcp.utils.is_local_mode", lambda: False)
 
-    result = server.delete_note(item_key="NOTE0001", ctx=DummyContext())
+    result = server.delete_note(item_key="NOTE0001", confirm=True, ctx=DummyContext())
 
     assert "Successfully trashed" in result
     assert len(fake.client.calls) == 1
@@ -363,6 +363,32 @@ def test_delete_note_trashes_via_patch(monkeypatch):
     assert "NOTE0001" in call["url"]
     assert call["headers"]["If-Unmodified-Since-Version"] == "42"
     assert '"deleted": 1' in call["content"]
+
+
+def test_delete_note_dry_run_by_default(monkeypatch):
+    """Without confirm=True, delete_note must not touch the Zotero API."""
+    note = {
+        "key": "NOTE0001",
+        "version": 42,
+        "data": {
+            "key": "NOTE0001",
+            "version": 42,
+            "itemType": "note",
+            "note": "<p>Hello <b>world</b></p>",
+            "parentItem": "ITEMPRNT",
+        },
+    }
+    fake = FakeZoteroForDeleteNote({"NOTE0001": note})
+    monkeypatch.setattr("zotero_mcp.client.get_zotero_client", lambda: fake)
+    monkeypatch.setattr("zotero_mcp.utils.is_local_mode", lambda: False)
+
+    result = server.delete_note(item_key="NOTE0001", ctx=DummyContext())
+
+    assert "dry run" in result.lower()
+    assert "confirm=True" in result
+    assert "NOTE0001" in result
+    assert "Hello world" in result  # HTML-stripped preview
+    assert fake.client.calls == []  # no PATCH must have been issued
 
 
 def test_delete_note_rejects_non_note(monkeypatch):
@@ -403,7 +429,7 @@ def test_delete_note_http_error(monkeypatch):
     monkeypatch.setattr("zotero_mcp.client.get_zotero_client", lambda: fake)
     monkeypatch.setattr("zotero_mcp.utils.is_local_mode", lambda: False)
 
-    result = server.delete_note(item_key="NOTE0001", ctx=DummyContext())
+    result = server.delete_note(item_key="NOTE0001", confirm=True, ctx=DummyContext())
 
     assert "Failed to trash" in result
     assert "412" in result

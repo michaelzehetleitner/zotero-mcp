@@ -1032,10 +1032,16 @@ def update_note(
 
 @mcp.tool(
     name="zotero_delete_note",
-    description="Move a Zotero note to the Trash. Trashed notes are recoverable from Zotero's Trash — empty the Trash in the Zotero UI for permanent deletion."
+    description=(
+        "Move a Zotero note to the Trash. "
+        "Dry-run by default — call with confirm=True to execute. "
+        "Trashed notes are recoverable from Zotero's Trash — empty the "
+        "Trash in the Zotero UI for permanent deletion."
+    )
 )
 def delete_note(
     item_key: str,
+    confirm: bool = False,
     *,
     ctx: Context
 ) -> str:
@@ -1044,14 +1050,15 @@ def delete_note(
 
     Args:
         item_key: Zotero item key/ID of the note to trash
+        confirm: Must be True to actually trash the note. Default False
+            returns a dry-run preview so a model can't chain-delete notes
+            on a single call.
         ctx: MCP context
 
     Returns:
-        Confirmation message
+        Confirmation message or dry-run preview
     """
     try:
-        ctx.info(f"Trashing note {item_key}")
-
         zot, err = _get_note_write_client("deleting notes")
         if err:
             return err
@@ -1064,6 +1071,31 @@ def delete_note(
         data = item.get("data", {})
         if data.get("itemType") != "note":
             return f"Error: Item {item_key} is not a note (itemType={data.get('itemType')})"
+
+        # DRY RUN
+        if not confirm:
+            note_html = data.get("note", "") or ""
+            # Strip HTML and truncate for preview
+            import re as _re
+            preview_text = _re.sub(r"<[^>]+>", " ", note_html)
+            preview_text = _re.sub(r"\s+", " ", preview_text).strip()
+            if len(preview_text) > 200:
+                preview_text = preview_text[:200].rstrip() + "…"
+            parent_key = data.get("parentItem") or "(top-level note)"
+            lines = [
+                "# Delete Note (dry run)",
+                "",
+                f"**Item key:** `{item_key}`",
+                f"**Parent item:** `{parent_key}`",
+                f"**Preview:** {preview_text or '(empty note)'}",
+                "",
+                "Note will be moved to **Trash** (recoverable in Zotero).",
+                "",
+                "**Call again with `confirm=True` to execute.**",
+            ]
+            return "\n".join(lines)
+
+        ctx.info(f"Trashing note {item_key}")
 
         # pyzotero's delete_item() permanently destroys items, and update_item()
         # strips the "deleted" field. We send a direct PATCH with {"deleted": 1}
