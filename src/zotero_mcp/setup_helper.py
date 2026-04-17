@@ -25,6 +25,21 @@ def _obfuscate_sensitive(value: str | None, keep_chars: int = 4) -> str:
     return value[:keep_chars] + "*" * (len(value) - keep_chars)
 
 
+def _chmod_user_only(path) -> None:
+    """Set a config file to user-only read/write permissions (0o600).
+
+    These config files can contain secrets (OpenAI/Gemini/Zotero API keys),
+    so a world-readable default mode is a needless exposure on multi-user
+    systems. Silently skipped on platforms where POSIX modes don't apply
+    (e.g. Windows); the os.chmod call is a no-op there but can raise on
+    some paths, so we guard it.
+    """
+    try:
+        os.chmod(path, 0o600)
+    except (OSError, NotImplementedError):
+        pass
+
+
 def find_executable():
     """Find the full path to the zotero-mcp executable."""
     # Try to find the executable in the PATH
@@ -346,6 +361,7 @@ def save_semantic_search_config(config: dict, semantic_config_path: Path) -> boo
         # Write config
         with open(semantic_config_path, 'w') as f:
             json.dump(full_semantic_config, f, indent=2)
+        _chmod_user_only(semantic_config_path)
 
         print(f"Semantic search configuration saved to: {semantic_config_path}")
         return True
@@ -439,6 +455,7 @@ def update_claude_config(config_path, zotero_mcp_path, local=True, api_key=None,
     try:
         with open(config_path, 'w') as f:
             json.dump(config, f, indent=2)
+        _chmod_user_only(config_path)
         print(f"\nSuccessfully wrote config to: {config_path}")
     except Exception as e:
         print(f"Error writing config file: {str(e)}")
@@ -485,6 +502,7 @@ def _write_standalone_config(local: bool, api_key: str, library_id: str, library
 
     with open(cfg_path, 'w') as f:
         json.dump(full, f, indent=2)
+    _chmod_user_only(cfg_path)
 
     return cfg_path
 

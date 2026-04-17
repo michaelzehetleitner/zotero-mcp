@@ -26,15 +26,30 @@ def obfuscate_sensitive_value(value, keep_chars=4):
 
 
 def obfuscate_config_for_display(config):
-    """Create a copy of config with sensitive values obfuscated."""
+    """Create a copy of config with sensitive values obfuscated.
+
+    Covers Zotero library credentials plus the embedding-provider API keys
+    users can add via env in `claude_desktop_config.json` or `setup-info`
+    output. Matching is exact on the key name; any env key containing
+    "API_KEY" or "SECRET" is also obfuscated defensively.
+    """
     if not isinstance(config, dict):
         return config
 
     obfuscated = config.copy()
-    sensitive_keys = ["ZOTERO_API_KEY", "ZOTERO_LIBRARY_ID", "API_KEY", "LIBRARY_ID"]
+    sensitive_keys = {
+        "ZOTERO_API_KEY",
+        "ZOTERO_LIBRARY_ID",
+        "API_KEY",
+        "LIBRARY_ID",
+        "OPENAI_API_KEY",
+        "GEMINI_API_KEY",
+        "GOOGLE_API_KEY",
+        "ANTHROPIC_API_KEY",
+    }
 
-    for key in sensitive_keys:
-        if key in obfuscated:
+    for key in list(obfuscated.keys()):
+        if key in sensitive_keys or "API_KEY" in key or "SECRET" in key:
             obfuscated[key] = obfuscate_sensitive_value(obfuscated[key])
 
     return obfuscated

@@ -168,6 +168,12 @@ class ZoteroSemanticSearch:
         try:
             with open(self.config_path, 'w') as f:
                 json.dump(full_config, f, indent=2)
+            # The config can carry embedding-provider API keys; keep the file
+            # readable only by the owning user. Best-effort on Windows.
+            try:
+                os.chmod(self.config_path, 0o600)
+            except (OSError, NotImplementedError):
+                pass
         except Exception as e:
             logger.error(f"Error saving update config: {e}")
 
